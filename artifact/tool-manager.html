@@ -1,0 +1,585 @@
+<title>Tool Manager</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["menu-bar"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: sticky toolbar over a two-pane field book — tool index on the left, the selected sheet on the right; one pane at phone width. */
+:root {
+  --bg: #F1F4F5;
+  --grid: rgba(14, 106, 140, 0.06);
+  --surface: #FFFFFF;
+  --surface-2: #E8EDF0;
+  --ink: #142029;
+  --muted: #586773;
+  --line: #D3DBE0;
+  --accent: #0E6A8C;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #DDEEF4;
+  --utility: #8A4B12;
+  --utility-soft: #F6E9DC;
+  --ok: #2B7A4B;
+  --danger: #B3261E;
+  --danger-soft: #FBE4E2;
+  --font-body: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --r: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E151A; --grid: rgba(93, 184, 217, 0.05); --surface: #152027; --surface-2: #1C2A33;
+    --ink: #E4EBEF; --muted: #92A3AE; --line: #283943; --accent: #5DB8D9; --accent-ink: #062330;
+    --accent-soft: #173744; --utility: #E9A86B; --utility-soft: #3A2A1B; --ok: #6CC28F;
+    --danger: #F28B82; --danger-soft: #3D1F1D; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E151A; --grid: rgba(93, 184, 217, 0.05); --surface: #152027; --surface-2: #1C2A33;
+  --ink: #E4EBEF; --muted: #92A3AE; --line: #283943; --accent: #5DB8D9; --accent-ink: #062330;
+  --accent-soft: #173744; --utility: #E9A86B; --utility-soft: #3A2A1B; --ok: #6CC28F;
+  --danger: #F28B82; --danger-soft: #3D1F1D; color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.6;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+
+.bar {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 10px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  app-region: drag;
+}
+.bar > * { app-region: no-drag; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; app-region: drag; }
+.brand-mark { width: 28px; height: 28px; flex: none; }
+.brand h1 { font-size: 16px; font-weight: 700; margin: 0; letter-spacing: 0.01em; white-space: nowrap; }
+.brand .count { font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bar-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.search {
+  display: flex; align-items: center; gap: 6px; background: var(--surface-2); border: 1px solid transparent;
+  border-radius: var(--r); padding: 0 10px; height: 34px; min-width: 0; width: 240px; max-width: 100%;
+}
+.search:focus-within { border-color: var(--accent); }
+.search input { border: 0; background: transparent; outline: none; width: 100%; min-width: 0; }
+.search kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px;
+  border-radius: var(--r); border: 1px solid var(--line); background: var(--surface); cursor: pointer;
+  text-decoration: none; color: var(--ink); white-space: nowrap; font-weight: 500;
+}
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.danger { color: var(--danger); border-color: var(--danger); background: var(--surface); }
+.btn.danger.armed { background: var(--danger); color: var(--surface); }
+.btn.ghost { border-color: transparent; background: transparent; }
+.btn.ghost:hover { background: var(--surface-2); }
+.btn svg { width: 16px; height: 16px; flex: none; }
+.btn[disabled] { opacity: 0.5; cursor: default; }
+
+.wrap {
+  display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 16px; align-items: start;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 16px 32px;
+  max-width: 1280px; margin: 0 auto;
+}
+.pane { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px; border-bottom: 1px solid var(--line); align-items: center; }
+.chip {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 2px 10px; font-size: 12px;
+  cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.filters select { margin-left: auto; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 2px 6px; font-size: 12px; }
+
+.list { list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.item {
+  width: 100%; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 6px;
+  padding: 9px 10px; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px;
+}
+.item:hover { background: var(--surface-2); }
+.item[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.item .nm { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .host { grid-column: 1; font-family: var(--font-mono); font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .side { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px; }
+.pin { color: var(--accent); font-size: 12px; line-height: 1; }
+
+.tag { display: inline-block; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+.tag.web { background: var(--accent-soft); color: var(--accent); }
+.tag.utility { background: var(--utility-soft); color: var(--utility); }
+.tag.other { background: var(--surface-2); color: var(--muted); }
+
+.state { padding: 32px 20px; text-align: center; color: var(--muted); }
+.state strong { display: block; color: var(--ink); font-size: 15px; margin-bottom: 4px; }
+
+.sheet { padding: 20px 24px 28px; }
+.sheet-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.sheet-head h2 { font-size: 20px; line-height: 1.35; margin: 0 0 6px; text-wrap: balance; }
+.sheet-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.back { display: none; margin-bottom: 12px; }
+.lead { margin: 16px 0 0; max-width: 68ch; }
+.muted { color: var(--muted); }
+.sect { margin-top: 24px; }
+.sect h3 { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; }
+.facts dt { color: var(--muted); font-size: 12px; padding-top: 2px; }
+.facts dd { margin: 0; min-width: 0; font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.copy { border: 1px solid var(--line); background: var(--surface); border-radius: 4px; font-size: 11px; padding: 0 6px; cursor: pointer; font-family: var(--font-body); }
+.notes { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 78ch; margin: 0; font-family: var(--font-body); font-size: 13.5px; line-height: 1.75; }
+.timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.timeline li { display: grid; grid-template-columns: 92px 72px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.timeline .d, .timeline .v { font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.timeline .v { color: var(--accent); }
+
+form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field.full { grid-column: 1 / -1; }
+.field label { font-size: 12px; color: var(--muted); font-weight: 500; }
+.field input, .field textarea, .field select {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px 9px; min-width: 0; width: 100%;
+}
+.field input.mono { font-family: var(--font-mono); font-size: 13px; }
+.field textarea { min-height: 220px; resize: vertical; line-height: 1.7; }
+.field textarea.short { min-height: 72px; }
+.form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.hist-form { display: grid; grid-template-columns: 140px 110px minmax(0, 1fr) auto; gap: 8px; margin-top: 12px; }
+.hist-form input { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 8px; min-width: 0; }
+
+.foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.foot .btn { height: 28px; font-size: 12px; }
+
+.toast {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 20;
+  background: var(--ink); color: var(--surface); padding: 8px 14px; border-radius: var(--r); font-size: 13px; max-width: calc(100% - 32px);
+}
+
+@media (max-width: 820px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); }
+  body[data-view="list"] .detail-pane { display: none; }
+  body[data-view="detail"] .list-pane { display: none; }
+  .back { display: inline-flex; }
+  .search { width: 100%; }
+  .bar-tools { margin-left: 0; width: 100%; }
+  .bar-tools .search { flex: 1 1 160px; }
+  .sheet { padding: 16px; }
+  form.edit { grid-template-columns: minmax(0, 1fr); }
+  .hist-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hist-form input[name="changes"] { grid-column: 1 / -1; }
+  .timeline li { grid-template-columns: 84px minmax(0, 1fr); }
+  .timeline li .c { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header class="bar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+      <rect x="0.5" y="0.5" width="27" height="27" rx="6" fill="var(--accent)"></rect>
+      <circle cx="14" cy="14" r="7" fill="none" stroke="var(--accent-ink)" stroke-width="1.8"></circle>
+      <path d="M14 3.5v7M14 17.5v7M3.5 14h7M17.5 14h7" stroke="var(--accent-ink)" stroke-width="1.8" stroke-linecap="round"></path>
+      <circle cx="14" cy="14" r="1.6" fill="var(--accent-ink)"></circle>
+    </svg>
+    <h1>Tool Manager</h1>
+    <span class="count" id="count">— 件</span>
+  </div>
+  <div class="bar-tools">
+    <label class="search" for="q">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <input id="q" type="search" placeholder="名前・URL・説明で検索" autocomplete="off">
+      <kbd>/</kbd>
+    </label>
+    <button class="btn" id="install" type="button" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"></path></svg>
+      アプリとしてインストール
+    </button>
+    <button class="btn primary" id="add" type="button" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+      ツールを追加
+    </button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="pane list-pane" aria-label="ツール一覧">
+    <div class="filters" id="filters"></div>
+    <ul class="list" id="list">
+      <li class="state"><strong>ツール一覧を読み込んでいます</strong>Vercel のアプリやローカルツールがここに並びます。</li>
+    </ul>
+    <div class="foot" id="foot" hidden></div>
+  </section>
+  <section class="pane detail-pane" aria-live="polite" id="detail">
+    <div class="state"><strong>ツールを選ぶと詳細が表示されます</strong>URL・GitHub・使い方メモ・更新履歴をまとめて確認できます。</div>
+  </section>
+</main>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const isHttps = (u) => typeof u === "string" && /^https:\/\/[^\s]+$/i.test(u);
+  const repoOk = (r) => typeof r === "string" && /^[\w.-]+\/[\w.-]+$/.test(r);
+  const hostOf = (u) => { if (!isHttps(u)) return u || ""; try { return new URL(u).host; } catch { return u; } };
+  const today = () => new Date().toISOString().slice(0, 10);
+  const use = (n) => (window.claude && window.claude.use ? window.claude.use(n) : Promise.resolve(null));
+
+  const state = {
+    tools: [], loaded: false, slow: false, error: null,
+    q: "", cat: "all", sort: "updated",
+    selectedId: null, mode: "view", canEdit: null, confirmDelete: false,
+  };
+  let db = null, desktop = null, inApp = false, trayOn = false;
+
+  try { const s = localStorage.getItem("tm.sort"); if (s === "name" || s === "updated") state.sort = s; } catch {}
+  try { const c = localStorage.getItem("tm.sel"); if (c) state.selectedId = c; } catch {}
+  document.body.dataset.view = "list";
+
+  // ---------- helpers ----------
+  let toastTimer;
+  function toast(msg) {
+    const t = $("#toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 2600);
+  }
+  function catClass(c) { return c === "Web App" ? "web" : c === "Utility" ? "utility" : "other"; }
+  function catLabel(c) { return c === "Web App" ? "Webアプリ" : c === "Utility" ? "ユーティリティ" : (c || "未分類"); }
+  function canWrite() { return state.canEdit !== false && !!db; }
+
+  function filtered() {
+    const q = state.q.trim().toLowerCase();
+    let arr = state.tools.filter((t) => state.cat === "all" || (t.category || "") === state.cat);
+    if (q) arr = arr.filter((t) => [t.name, t.url, t.description, t.githubRepo, t.vercelProject, t.instructions].some((v) => String(v || "").toLowerCase().includes(q)));
+    arr.sort((a, b) => {
+      if (!!b.pinned !== !!a.pinned) return b.pinned ? 1 : -1;
+      if (state.sort === "name") return String(a.name).localeCompare(String(b.name), "ja");
+      return String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")) || String(a.name).localeCompare(String(b.name), "ja");
+    });
+    return arr;
+  }
+  const selected = () => state.tools.find((t) => t.id === state.selectedId) || null;
+
+  // ---------- render ----------
+  function renderFilters() {
+    const cats = {};
+    state.tools.forEach((t) => { const c = t.category || ""; cats[c] = (cats[c] || 0) + 1; });
+    const order = Object.keys(cats).sort((a, b) => cats[b] - cats[a]);
+    let h = `<button class="chip" type="button" data-cat="all" aria-pressed="${state.cat === "all"}">すべて ${state.tools.length}</button>`;
+    order.forEach((c) => { h += `<button class="chip" type="button" data-cat="${esc(c)}" aria-pressed="${state.cat === c}">${esc(catLabel(c))} ${cats[c]}</button>`; });
+    h += `<select id="sort" aria-label="並び順"><option value="updated"${state.sort === "updated" ? " selected" : ""}>更新が新しい順</option><option value="name"${state.sort === "name" ? " selected" : ""}>名前順</option></select>`;
+    $("#filters").innerHTML = h;
+  }
+
+  function renderList() {
+    $("#count").textContent = state.loaded || state.tools.length ? `${state.tools.length} 件` : "— 件";
+    const list = $("#list");
+    if (state.error) {
+      list.innerHTML = `<li class="state"><strong>データに接続できません</strong>${state.error === "unavailable_view" ? "このページはサインインした状態の claude.ai か Claude アプリで開いてください。" : "時間をおいてページを開き直してください。（" + esc(state.error) + "）"}</li>`;
+      return;
+    }
+    if (!state.loaded && !state.tools.length) {
+      list.innerHTML = `<li class="state"><strong>${state.slow ? "データにまだ届きません" : "ツール一覧を読み込んでいます"}</strong>${state.slow ? "通信状況を確認してください。つながりしだい表示します。" : "Vercel のアプリやローカルツールがここに並びます。"}</li>`;
+      return;
+    }
+    if (!state.tools.length) {
+      list.innerHTML = `<li class="state"><strong>ツールはまだ登録されていません</strong>右上の「ツールを追加」から最初の1件を登録してください。</li>`;
+      return;
+    }
+    const arr = filtered();
+    if (!arr.length) { list.innerHTML = `<li class="state"><strong>一致するツールがありません</strong>検索語かカテゴリを変えてみてください。</li>`; return; }
+    list.innerHTML = arr.map((t) => `
+      <li><button class="item" type="button" data-id="${esc(t.id)}" aria-current="${t.id === state.selectedId}">
+        <span class="nm">${esc(t.name || t.id)}</span>
+        <span class="host">${esc(hostOf(t.url) || "URL未登録")}</span>
+        <span class="side">${t.pinned ? '<span class="pin" title="ピン留め">★</span>' : ""}<span class="tag ${catClass(t.category)}">${esc(catLabel(t.category))}</span></span>
+      </button></li>`).join("");
+  }
+
+  function renderFoot() {
+    const f = $("#foot");
+    if (!inApp) { f.hidden = true; return; }
+    f.hidden = false;
+    f.innerHTML = trayOn
+      ? `<span>タスクトレイからツールを開けます（★ピン留めを優先表示）</span>`
+      : `<button class="btn" type="button" id="tray">タスクトレイに表示</button><span>トレイのメニューから各ツールを直接開けます</span>`;
+  }
+
+  function renderDetail() {
+    const d = $("#detail");
+    if (state.mode === "edit" || state.mode === "new") return; // form is live; don't clobber input
+    const t = selected();
+    if (!t) {
+      d.innerHTML = `<div class="state"><strong>ツールを選ぶと詳細が表示されます</strong>URL・GitHub・使い方メモ・更新履歴をまとめて確認できます。</div>`;
+      return;
+    }
+    const w = canWrite();
+    const hist = Array.isArray(t.history) ? [...t.history].sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
+    const latest = t.version || (hist[0] && hist[0].version) || "";
+    const urlCell = t.url
+      ? (isHttps(t.url) ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.url)}</a>` : `<span>${esc(t.url)}</span><span class="tag other">ローカル</span>`) + `<button class="copy" type="button" data-copy="${esc(t.url)}">コピー</button>`
+      : `<span class="muted">未登録</span>`;
+    const repoCell = repoOk(t.githubRepo) ? `<a href="https://github.com/${esc(t.githubRepo)}" target="_blank" rel="noopener">${esc(t.githubRepo)}</a>` : `<span class="muted">${esc(t.githubRepo || "未登録")}</span>`;
+    d.innerHTML = `
+      <div class="sheet">
+        <button class="btn ghost back" type="button" data-act="back">← 一覧に戻る</button>
+        <div class="sheet-head">
+          <div style="min-width:0">
+            <h2>${esc(t.name || t.id)}</h2>
+            <div class="sheet-meta">
+              <span class="tag ${catClass(t.category)}">${esc(catLabel(t.category))}</span>
+              ${latest ? `<span style="font-family:var(--font-mono)">${esc(latest)}</span>` : ""}
+              ${t.updatedAt ? `<span>最終更新 ${esc(t.updatedAt)}</span>` : ""}
+            </div>
+          </div>
+          <div class="actions">
+            ${isHttps(t.url) ? `<a class="btn primary" href="${esc(t.url)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></svg>開く</a>` : ""}
+            ${w ? `<button class="btn" type="button" data-act="pin">${t.pinned ? "★ ピン留め中" : "☆ ピン留め"}</button>
+            <button class="btn" type="button" data-act="edit">編集</button>
+            <button class="btn danger${state.confirmDelete ? " armed" : ""}" type="button" data-act="delete">${state.confirmDelete ? "もう一度押すと削除" : "削除"}</button>` : ""}
+          </div>
+        </div>
+        <p class="lead">${t.description ? esc(t.description) : '<span class="muted">説明はまだありません。「編集」から追加できます。</span>'}</p>
+        <div class="sect">
+          <h3>リンク</h3>
+          <dl class="facts">
+            <dt>URL</dt><dd>${urlCell}</dd>
+            <dt>GitHub</dt><dd>${repoCell}</dd>
+            <dt>Vercel</dt><dd>${t.vercelProject ? esc(t.vercelProject) : '<span class="muted">—</span>'}</dd>
+          </dl>
+        </div>
+        <div class="sect">
+          <h3>使い方・メモ</h3>
+          ${t.instructions ? `<pre class="notes">${esc(t.instructions)}</pre>` : '<p class="muted" style="margin:0">機能や起動手順のメモはまだありません。</p>'}
+        </div>
+        <div class="sect">
+          <h3>更新履歴</h3>
+          ${hist.length ? `<ol class="timeline">${hist.map((h) => `<li><span class="d">${esc(h.date)}</span><span class="v">${esc(h.version)}</span><span class="c">${esc(h.changes)}</span></li>`).join("")}</ol>` : '<p class="muted" style="margin:0">記録はまだありません。</p>'}
+          ${w ? `<form class="hist-form" id="histForm">
+            <input name="date" type="date" id="h-date" value="${today()}" aria-label="日付" required>
+            <input name="version" id="h-ver" placeholder="v1.0.0" aria-label="バージョン" class="mono">
+            <input name="changes" id="h-chg" placeholder="変更内容" aria-label="変更内容" required>
+            <button class="btn" type="submit">履歴を追加</button>
+          </form>` : ""}
+        </div>
+      </div>`;
+  }
+
+  function renderForm(t) {
+    const isNew = !t;
+    t = t || { name: "", category: "Web App", url: "https://", githubRepo: "", vercelProject: "", description: "", instructions: "", version: "" };
+    const cats = [...new Set(["Web App", "Utility", ...state.tools.map((x) => x.category).filter(Boolean)])];
+    $("#detail").innerHTML = `
+      <div class="sheet">
+        <div class="sheet-head" style="margin-bottom:16px"><h2>${isNew ? "ツールを追加" : "ツールを編集"}</h2></div>
+        <form class="edit" id="editForm" novalidate>
+          <div class="field full"><label for="f-name">名前</label><input id="f-name" name="name" required value="${esc(t.name)}" placeholder="例: 杭管理ツール"></div>
+          <div class="field"><label for="f-cat">カテゴリ</label><input id="f-cat" name="category" list="catList" value="${esc(t.category)}"><datalist id="catList">${cats.map((c) => `<option value="${esc(c)}">`).join("")}</datalist></div>
+          <div class="field"><label for="f-ver">現在のバージョン</label><input id="f-ver" name="version" class="mono" value="${esc(t.version)}" placeholder="v1.0.0"></div>
+          <div class="field full"><label for="f-url">URL（Web は https://、ローカルはフォルダのパス）</label><input id="f-url" name="url" class="mono" value="${esc(t.url)}"></div>
+          <div class="field"><label for="f-repo">GitHub リポジトリ（owner/name）</label><input id="f-repo" name="githubRepo" class="mono" value="${esc(t.githubRepo)}" placeholder="taka2560-commits/…"></div>
+          <div class="field"><label for="f-vercel">Vercel プロジェクト名</label><input id="f-vercel" name="vercelProject" class="mono" value="${esc(t.vercelProject)}"></div>
+          <div class="field full"><label for="f-desc">説明</label><textarea id="f-desc" name="description" class="short">${esc(t.description)}</textarea></div>
+          <div class="field full"><label for="f-notes">使い方・メモ</label><textarea id="f-notes" name="instructions">${esc(t.instructions)}</textarea></div>
+          <div class="form-actions">
+            <button class="btn" type="button" data-act="cancel">キャンセル</button>
+            <button class="btn primary" type="submit">${isNew ? "追加する" : "保存する"}</button>
+          </div>
+        </form>
+      </div>`;
+    $("#f-name").focus();
+  }
+
+  function render() {
+    renderFilters(); renderList(); renderDetail(); renderFoot();
+    $("#add").hidden = !canWrite();
+  }
+
+  // ---------- actions ----------
+  function select(id) {
+    state.selectedId = id; state.mode = "view"; state.confirmDelete = false;
+    try { localStorage.setItem("tm.sel", id); } catch {}
+    document.body.dataset.view = "detail";
+    renderList(); renderDetail();
+    window.scrollTo({ top: 0 });
+  }
+
+  async function write(fn, okMsg) {
+    try { await fn(); if (okMsg) toast(okMsg); return true; }
+    catch (e) {
+      if (e && e.code === "invalid_argument" && state.canEdit == null) { state.canEdit = false; render(); toast("このページを編集する権限がありません"); }
+      else if (e && e.code === "quota_exceeded") toast("保存できる件数の上限です。不要なツールを削除してください。");
+      else toast("保存できませんでした。もう一度お試しください。");
+      return false;
+    }
+  }
+
+  $("#filters").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-cat]"); if (!b) return;
+    state.cat = b.dataset.cat; renderFilters(); renderList();
+  });
+  $("#filters").addEventListener("change", (e) => {
+    if (e.target.id !== "sort") return;
+    state.sort = e.target.value; try { localStorage.setItem("tm.sort", state.sort); } catch {}
+    renderList();
+  });
+  $("#list").addEventListener("click", (e) => { const b = e.target.closest(".item"); if (b) select(b.dataset.id); });
+  $("#q").addEventListener("input", (e) => { state.q = e.target.value; renderList(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $("#q").focus(); }
+  });
+  $("#add").addEventListener("click", () => { state.mode = "new"; document.body.dataset.view = "detail"; renderForm(null); });
+
+  $("#detail").addEventListener("click", async (e) => {
+    const cp = e.target.closest("[data-copy]");
+    if (cp) {
+      const text = cp.dataset.copy;
+      navigator.clipboard.writeText(text).then(() => toast("コピーしました"), () => {
+        const r = document.createRange(); r.selectNodeContents(cp.previousElementSibling || cp); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("選択しました。Ctrl+C でコピーできます");
+      });
+      return;
+    }
+    const b = e.target.closest("[data-act]"); if (!b) return;
+    const t = selected();
+    switch (b.dataset.act) {
+      case "back": document.body.dataset.view = "list"; state.confirmDelete = false; break;
+      case "edit": state.mode = "edit"; renderForm(t); return;
+      case "cancel": state.mode = "view"; if (!t) document.body.dataset.view = "list"; renderDetail(); return;
+      case "pin": if (t) await write(() => db.doc("tools/" + t.id).update({ pinned: !t.pinned }), t.pinned ? "ピン留めを外しました" : "ピン留めしました"); return;
+      case "delete":
+        if (!t) return;
+        if (!state.confirmDelete) { state.confirmDelete = true; renderDetail(); setTimeout(() => { if (state.confirmDelete) { state.confirmDelete = false; renderDetail(); } }, 4000); return; }
+        state.confirmDelete = false;
+        if (await write(() => db.doc("tools/" + t.id).delete(), "削除しました")) { state.selectedId = null; document.body.dataset.view = "list"; }
+        break;
+    }
+    renderDetail();
+  });
+
+  $("#detail").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    if (f.id === "editForm") {
+      const v = Object.fromEntries(new FormData(f).entries());
+      for (const k in v) v[k] = String(v[k]).trim();
+      if (!v.name) { toast("名前を入力してください"); $("#f-name").focus(); return; }
+      if (v.url === "https://") v.url = "";
+      const old = state.mode === "edit" ? selected() : null;
+      const id = old ? old.id : "t-" + Date.now().toString(36);
+      const body = { ...(old ? { history: old.history || [], pinned: !!old.pinned } : { history: [], pinned: false }), ...v, updatedAt: today() };
+      if (await write(() => db.doc("tools/" + id).set(body), old ? "保存しました" : "追加しました")) {
+        state.mode = "view"; state.selectedId = id; try { localStorage.setItem("tm.sel", id); } catch {}
+        render();
+      }
+    } else if (f.id === "histForm") {
+      const t = selected(); if (!t) return;
+      const v = Object.fromEntries(new FormData(f).entries());
+      if (!String(v.changes).trim()) return;
+      const entry = { date: v.date || today(), version: String(v.version || "").trim(), changes: String(v.changes).trim() };
+      const patch = { history: [...(t.history || []), entry], updatedAt: entry.date > (t.updatedAt || "") ? entry.date : t.updatedAt };
+      if (entry.version) patch.version = entry.version;
+      await write(() => db.doc("tools/" + t.id).update(patch), "履歴を追加しました");
+    }
+  });
+
+  // ---------- desktop app ----------
+  function drawIcon(size, transparentBg) {
+    const c = document.createElement("canvas"); c.width = c.height = size;
+    const g = c.getContext("2d"); const s = size / 256;
+    if (!transparentBg) {
+      g.fillStyle = "#0E6A8C"; const r = 56 * s;
+      g.beginPath(); g.moveTo(r, 0); g.arcTo(size, 0, size, size, r); g.arcTo(size, size, 0, size, r); g.arcTo(0, size, 0, 0, r); g.arcTo(0, 0, size, 0, r); g.fill();
+      g.strokeStyle = "rgba(255,255,255,0.12)"; g.lineWidth = 2 * s;
+      for (let i = 32; i < 256; i += 32) { g.beginPath(); g.moveTo(i * s, 0); g.lineTo(i * s, size); g.stroke(); g.beginPath(); g.moveTo(0, i * s); g.lineTo(size, i * s); g.stroke(); }
+    }
+    g.strokeStyle = transparentBg ? "#0E6A8C" : "#FFFFFF"; g.fillStyle = g.strokeStyle; g.lineCap = "round";
+    g.lineWidth = (transparentBg ? 26 : 16) * s;
+    g.beginPath(); g.arc(128 * s, 128 * s, 64 * s, 0, Math.PI * 2); g.stroke();
+    [[128, 28, 128, 88], [128, 168, 128, 228], [28, 128, 88, 128], [168, 128, 228, 128]].forEach(([a, b, x, y]) => { g.beginPath(); g.moveTo(a * s, b * s); g.lineTo(x * s, y * s); g.stroke(); });
+    g.beginPath(); g.arc(128 * s, 128 * s, 14 * s, 0, Math.PI * 2); g.fill();
+    return c.toDataURL("image/png");
+  }
+
+  let trayTimer;
+  function scheduleTray() { if (!trayOn) return; clearTimeout(trayTimer); trayTimer = setTimeout(setTray, 400); }
+  async function setTray() {
+    const web = filteredForTray();
+    const menu = web.map((t) => ({ label: String(t.name || t.id).slice(0, 60), href: t.url }));
+    menu.push({ type: "separator" }, { label: "Tool Manager を表示", click: () => desktop.window.show().catch(() => {}) });
+    try {
+      await desktop.tray.set({ icon: drawIcon(64, false), iconIsTemplate: false, title: "Tool Manager", toolTip: `${state.tools.length} 件のツール`, menu });
+      trayOn = true;
+    } catch (e) {
+      trayOn = false;
+      if (String(e && e.message).startsWith("EPERM")) toast("タスクトレイの表示が許可されませんでした");
+    }
+    renderFoot();
+  }
+  function filteredForTray() {
+    const all = [...state.tools].filter((t) => isHttps(t.url));
+    const pinned = all.filter((t) => t.pinned);
+    const base = pinned.length ? pinned : all;
+    return base.sort((a, b) => String(a.name).localeCompare(String(b.name), "ja")).slice(0, 20);
+  }
+  $("#foot").addEventListener("click", (e) => { if (e.target.id === "tray") setTray(); });
+
+  async function initDesktop() {
+    desktop = await use("desktop");
+    if (desktop && desktop.window) {
+      inApp = true;
+      desktop.app.dock.setIcon(drawIcon(256, false)).catch(() => {});
+      desktop.window.setOptions({ width: 1120, height: 760, minWidth: 380, minHeight: 520 }).catch(() => {});
+      try { if ((await desktop.permissions.state("menu-bar")) === "granted") await setTray(); } catch {}
+      renderFoot();
+      return;
+    }
+    const btn = $("#install");
+    try {
+      if (desktop && desktop.install && (await desktop.install.state()) === "available") {
+        btn.hidden = false;
+        btn.addEventListener("click", () => {
+          desktop.install.request().then((r) => { if (r === "installed") { btn.hidden = true; toast("インストールを開始しました"); } else if (r === "failed") toast("インストールできませんでした"); }).catch(() => toast("インストールできませんでした"));
+        });
+      }
+    } catch {}
+  }
+
+  // ---------- data ----------
+  async function initData() {
+    const user = await use("user");
+    if (user) { try { state.canEdit = await user.canEdit(); } catch { state.canEdit = null; } }
+    db = await use("db");
+    if (!db) { state.error = "unavailable_view"; render(); return; }
+    const timer = setTimeout(() => { if (!state.loaded) { state.slow = true; renderList(); } }, 10000);
+    db.collection("tools").onSnapshot((snap) => {
+      state.tools = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (!snap.metadata.fromCache) { state.loaded = true; state.slow = false; clearTimeout(timer); }
+      else if (snap.docs.length) state.loaded = true;
+      if (state.selectedId && !selected() && !snap.metadata.fromCache) state.selectedId = null;
+      if (!state.selectedId && state.tools.length && window.matchMedia("(min-width: 821px)").matches) state.selectedId = filtered()[0].id;
+      render();
+      scheduleTray();
+    }, (err) => { clearTimeout(timer); state.error = err.code; render(); });
+    render();
+  }
+
+  render();
+  initData();
+  initDesktop();
+})();
+</script>
