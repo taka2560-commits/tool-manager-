@@ -265,7 +265,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
     tools: [], loaded: false, slow: false, error: null,
     q: "", cat: "all", sort: "updated",
     selectedId: null, mode: "view", canEdit: null, confirmDelete: false,
-    checked: new Set(), confirmBulk: false,
+    checked: new Set(), confirmBulk: false, showHidden: false,
   };
   let db = null, desktop = null, inApp = false, trayOn = false;
 
@@ -285,7 +285,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
 
   function filtered() {
     const q = state.q.trim().toLowerCase();
-    let arr = state.tools.filter((t) => state.cat === "all" || (t.category || "") === state.cat);
+    let arr = state.tools.filter((t) => !!t.hidden === state.showHidden && (state.showHidden || state.cat === "all" || (t.category || "") === state.cat));
     if (q) arr = arr.filter((t) => [t.name, t.url, t.description, t.githubRepo, t.vercelProject, t.instructions].some((v) => String(v || "").toLowerCase().includes(q)));
     arr.sort((a, b) => {
       if (!!b.pinned !== !!a.pinned) return b.pinned ? 1 : -1;
@@ -294,6 +294,8 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
     });
     return arr;
   }
+  const shown = () => state.tools.filter((t) => !t.hidden);
+  const hiddenCount = () => state.tools.length - shown().length;
   const selected = () => state.tools.find((t) => t.id === state.selectedId) || null;
 
   const ABOUT = [
@@ -303,7 +305,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
     ["詳細", "URL、GitHub、Vercel プロジェクト名、使い方メモ、更新履歴を1画面で確認できます。"],
     ["開く", "「開く」ボタンでツールを新しいタブで起動します。ローカルツールはパスをコピーできます。"],
     ["追加・編集", "ツールの追加・編集・削除と、バージョンごとの更新履歴の追記ができます。"],
-    ["一括削除", "一覧のチェックボックスで複数選び（全選択も可）、まとめて削除できます。"],
+    ["非表示", "一覧のチェックボックスで複数選び（全選択も可）、まとめて非表示にできます。データは残るので「非表示」から戻せます。"],
     ["保存", "データは Claude 上に保存され、PC でもスマホでも同じ内容が表示されます。"],
     ["デスクトップアプリ", "Claude デスクトップアプリで「アプリとしてインストール」を押すと、専用ウィンドウで使えます。"],
     ["タスクトレイ", "Windows ではトレイのメニューから、ピン留めしたツールを直接開けます。"],
@@ -323,11 +325,12 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
   // ---------- render ----------
   function renderFilters() {
     const cats = {};
-    state.tools.forEach((t) => { const c = t.category || ""; cats[c] = (cats[c] || 0) + 1; });
+    shown().forEach((t) => { const c = t.category || ""; cats[c] = (cats[c] || 0) + 1; });
     const order = Object.keys(cats).sort((a, b) => cats[b] - cats[a]);
     let h = canWrite() && state.tools.length ? `<label class="all" title="表示中のツールをすべて選択"><input type="checkbox" class="check" id="checkAll" aria-label="表示中のツールをすべて選択">全選択</label>` : "";
-    h += `<button class="chip" type="button" data-cat="all" aria-pressed="${state.cat === "all"}">すべて ${state.tools.length}</button>`;
-    order.forEach((c) => { h += `<button class="chip" type="button" data-cat="${esc(c)}" aria-pressed="${state.cat === c}">${esc(catLabel(c))} ${cats[c]}</button>`; });
+    h += `<button class="chip" type="button" data-cat="all" aria-pressed="${!state.showHidden && state.cat === "all"}">すべて ${shown().length}</button>`;
+    order.forEach((c) => { h += `<button class="chip" type="button" data-cat="${esc(c)}" aria-pressed="${!state.showHidden && state.cat === c}">${esc(catLabel(c))} ${cats[c]}</button>`; });
+    if (hiddenCount()) h += `<button class="chip" type="button" data-cat="__hidden" aria-pressed="${state.showHidden}" title="非表示にしたツール">非表示 ${hiddenCount()}</button>`;
     h += `<select id="sort" aria-label="並び順"><option value="updated"${state.sort === "updated" ? " selected" : ""}>更新が新しい順</option><option value="name"${state.sort === "name" ? " selected" : ""}>名前順</option></select>`;
     $("#filters").innerHTML = h;
     const ca = $("#checkAll");
@@ -338,7 +341,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
   }
 
   function renderList() {
-    $("#count").textContent = state.loaded || state.tools.length ? `${state.tools.length} 件` : "— 件";
+    $("#count").textContent = state.loaded || state.tools.length ? `${shown().length} 件` : "— 件";
     const list = $("#list");
     if (state.error) {
       list.innerHTML = `<li class="state"><strong>データに接続できません</strong>${state.error === "unavailable_view" ? "このページはサインインした状態の claude.ai か Claude アプリで開いてください。" : "時間をおいてページを開き直してください。（" + esc(state.error) + "）"}</li>`;
@@ -353,6 +356,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
       return;
     }
     const arr = filtered();
+    if (!arr.length && state.showHidden) { list.innerHTML = `<li class="state"><strong>非表示のツールはありません</strong>「すべて」に戻ると一覧が表示されます。</li>`; return; }
     if (!arr.length) { list.innerHTML = `<li class="state"><strong>一致するツールがありません</strong>検索語かカテゴリを変えてみてください。</li>`; return; }
     list.innerHTML = arr.map((t) => `
       <li class="row">${canWrite() ? `<input type="checkbox" class="check" data-check="${esc(t.id)}" aria-label="${esc((t.name || t.id) + " を選択")}"${state.checked.has(t.id) ? " checked" : ""}>` : ""}<button class="item" type="button" data-id="${esc(t.id)}" aria-current="${t.id === state.selectedId}">
@@ -368,7 +372,10 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
     b.hidden = false;
     b.innerHTML = `<strong>${n} 件を選択中</strong>
       <button class="btn" type="button" data-bulk="clear">選択を解除</button>
-      <button class="btn danger${state.confirmBulk ? " armed" : ""}" type="button" data-bulk="delete">${state.confirmBulk ? `もう一度押すと ${n} 件を削除` : `${n} 件を削除`}</button>`;
+      ${state.showHidden
+        ? `<button class="btn" type="button" data-bulk="restore">${n} 件を再表示</button>
+           <button class="btn danger${state.confirmBulk ? " armed" : ""}" type="button" data-bulk="purge">${state.confirmBulk ? `もう一度押すと ${n} 件を完全に削除` : `${n} 件を完全に削除`}</button>`
+        : `<button class="btn primary" type="button" data-bulk="hide">${n} 件を非表示</button>`}`;
   }
 
   function renderFoot() {
@@ -400,6 +407,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
             <h2>${esc(t.name || t.id)}</h2>
             <div class="sheet-meta">
               <span class="tag ${catClass(t.category)}">${esc(catLabel(t.category))}</span>
+              ${t.hidden ? '<span class="tag other">非表示中</span>' : ""}
               ${latest ? `<span style="font-family:var(--font-mono)">${esc(latest)}</span>` : ""}
               ${t.updatedAt ? `<span>最終更新 ${esc(t.updatedAt)}</span>` : ""}
             </div>
@@ -408,7 +416,10 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
             ${isHttps(t.url) ? `<a class="btn primary" href="${esc(t.url)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></svg>開く</a>` : ""}
             ${w ? `<button class="btn" type="button" data-act="pin">${t.pinned ? "★ ピン留め中" : "☆ ピン留め"}</button>
             <button class="btn" type="button" data-act="edit">編集</button>
-            <button class="btn danger${state.confirmDelete ? " armed" : ""}" type="button" data-act="delete">${state.confirmDelete ? "もう一度押すと削除" : "削除"}</button>` : ""}
+            ${t.hidden
+              ? `<button class="btn primary" type="button" data-act="restore">再表示</button>
+                 <button class="btn danger${state.confirmDelete ? " armed" : ""}" type="button" data-act="delete">${state.confirmDelete ? "もう一度押すと完全に削除" : "完全に削除"}</button>`
+              : `<button class="btn" type="button" data-act="hide">非表示にする</button>`}` : ""}
           </div>
         </div>
         <p class="lead">${t.description ? esc(t.description) : '<span class="muted">説明はまだありません。「編集」から追加できます。</span>'}</p>
@@ -488,7 +499,9 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
 
   $("#filters").addEventListener("click", (e) => {
     const b = e.target.closest("[data-cat]"); if (!b) return;
-    state.cat = b.dataset.cat; renderFilters(); renderList();
+    if (b.dataset.cat === "__hidden") { state.showHidden = !state.showHidden; state.cat = "all"; }
+    else { state.showHidden = false; state.cat = b.dataset.cat; }
+    state.checked.clear(); state.confirmBulk = false; renderFilters(); renderList(); renderBulk();
   });
   $("#filters").addEventListener("change", (e) => {
     if (e.target.id !== "sort") return;
@@ -511,6 +524,17 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
   $("#bulk").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-bulk]"); if (!b) return;
     if (b.dataset.bulk === "clear") { state.checked.clear(); render(); return; }
+    const act = b.dataset.bulk;
+    if (act === "hide" || act === "restore") {
+      const ids = [...state.checked]; b.disabled = true;
+      const results = await Promise.allSettled(ids.map((id) => db.doc("tools/" + id).update({ hidden: act === "hide" })));
+      const failed = ids.filter((_, i) => results[i].status === "rejected");
+      state.checked = new Set(failed);
+      if (ids.includes(state.selectedId)) { state.selectedId = null; document.body.dataset.view = "list"; }
+      const verb = act === "hide" ? "非表示にしました" : "再表示しました";
+      toast(failed.length ? `${ids.length - failed.length} 件を${verb}（${failed.length} 件はできませんでした）` : `${ids.length} 件を${verb}`);
+      render(); return;
+    }
     if (!state.confirmBulk) {
       state.confirmBulk = true; renderBulk();
       clearTimeout(bulkTimer); bulkTimer = setTimeout(() => { if (state.confirmBulk) { state.confirmBulk = false; renderBulk(); } }, 4000);
@@ -522,7 +546,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
     const failed = ids.filter((_, i) => results[i].status === "rejected");
     state.checked = new Set(failed);
     if (ids.includes(state.selectedId) && !failed.includes(state.selectedId)) { state.selectedId = null; document.body.dataset.view = "list"; }
-    toast(failed.length ? `${ids.length - failed.length} 件を削除しました（${failed.length} 件は削除できませんでした）` : `${ids.length} 件を削除しました`);
+    toast(failed.length ? `${ids.length - failed.length} 件を完全に削除しました（${failed.length} 件は削除できませんでした）` : `${ids.length} 件を完全に削除しました`);
     render();
   });
   $("#aboutBtn").addEventListener("click", () => { state.mode = "about"; state.confirmDelete = false; document.body.dataset.view = "detail"; renderDetail(); window.scrollTo({ top: 0 }); });
@@ -548,11 +572,15 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
       case "edit": state.mode = "edit"; renderForm(t); return;
       case "cancel": state.mode = "view"; if (!t) document.body.dataset.view = "list"; renderDetail(); return;
       case "pin": if (t) await write(() => db.doc("tools/" + t.id).update({ pinned: !t.pinned }), t.pinned ? "ピン留めを外しました" : "ピン留めしました"); return;
+      case "hide": case "restore":
+        if (!t) return;
+        if (await write(() => db.doc("tools/" + t.id).update({ hidden: b.dataset.act === "hide" }), b.dataset.act === "hide" ? "非表示にしました。「非表示」から戻せます" : "再表示しました")) { state.selectedId = null; document.body.dataset.view = "list"; }
+        break;
       case "delete":
         if (!t) return;
         if (!state.confirmDelete) { state.confirmDelete = true; renderDetail(); setTimeout(() => { if (state.confirmDelete) { state.confirmDelete = false; renderDetail(); } }, 4000); return; }
         state.confirmDelete = false;
-        if (await write(() => db.doc("tools/" + t.id).delete(), "削除しました")) { state.selectedId = null; document.body.dataset.view = "list"; }
+        if (await write(() => db.doc("tools/" + t.id).delete(), "完全に削除しました")) { state.selectedId = null; document.body.dataset.view = "list"; }
         break;
     }
     renderDetail();
@@ -568,7 +596,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
       if (v.url === "https://") v.url = "";
       const old = state.mode === "edit" ? selected() : null;
       const id = old ? old.id : "t-" + Date.now().toString(36);
-      const body = { ...(old ? { history: old.history || [], pinned: !!old.pinned } : { history: [], pinned: false }), ...v, updatedAt: today() };
+      const body = { ...(old ? { history: old.history || [], pinned: !!old.pinned, hidden: !!old.hidden } : { history: [], pinned: false }), ...v, updatedAt: today() };
       if (await write(() => db.doc("tools/" + id).set(body), old ? "保存しました" : "追加しました")) {
         state.mode = "view"; state.selectedId = id; try { localStorage.setItem("tm.sel", id); } catch {}
         render();
@@ -609,7 +637,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
     const menu = web.map((t) => ({ label: String(t.name || t.id).slice(0, 60), href: t.url }));
     menu.push({ type: "separator" }, { label: "Tool Manager を表示", click: () => desktop.window.show().catch(() => {}) });
     try {
-      await desktop.tray.set({ icon: drawIcon(64, false), iconIsTemplate: false, title: "Tool Manager", toolTip: `${state.tools.length} 件のツール`, menu });
+      await desktop.tray.set({ icon: drawIcon(64, false), iconIsTemplate: false, title: "Tool Manager", toolTip: `${shown().length} 件のツール`, menu });
       trayOn = true;
     } catch (e) {
       trayOn = false;
@@ -618,7 +646,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
     renderFoot();
   }
   function filteredForTray() {
-    const all = [...state.tools].filter((t) => isHttps(t.url));
+    const all = shown().filter((t) => isHttps(t.url));
     const pinned = all.filter((t) => t.pinned);
     const base = pinned.length ? pinned : all;
     return base.sort((a, b) => String(a.name).localeCompare(String(b.name), "ja")).slice(0, 20);
@@ -659,7 +687,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
       if (!snap.metadata.fromCache) { state.loaded = true; state.slow = false; clearTimeout(timer); }
       else if (snap.docs.length) state.loaded = true;
       if (state.selectedId && !selected() && !snap.metadata.fromCache) state.selectedId = null;
-      if (!state.selectedId && state.tools.length && window.matchMedia("(min-width: 821px)").matches) state.selectedId = filtered()[0].id;
+      if (!state.selectedId && state.tools.length && window.matchMedia("(min-width: 821px)").matches) { const f0 = filtered()[0]; if (f0) state.selectedId = f0.id; }
       render();
       scheduleTray();
     }, (err) => { clearTimeout(timer); state.error = err.code; render(); });
