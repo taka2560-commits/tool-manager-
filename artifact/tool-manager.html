@@ -1,5 +1,6 @@
 <title>Tool Manager</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<link rel="artifact-thumbnail" href="thumb.png">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["menu-bar"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -39,6 +40,7 @@
   --accent-soft: #173744; --utility: #E9A86B; --utility-soft: #3A2A1B; --ok: #6CC28F;
   --danger: #F28B82; --danger-soft: #3D1F1D; color-scheme: dark;
 }
+[hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
   background-color: var(--bg);
@@ -110,6 +112,19 @@ a { color: var(--accent); }
 .filters select { margin-left: auto; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 2px 6px; font-size: 12px; }
 
 .list { list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.list > li.row { display: flex; align-items: center; gap: 2px; }
+.list > li.row .item { flex: 1; min-width: 0; }
+.check { flex: none; width: 17px; height: 17px; margin: 0 6px; accent-color: var(--accent); cursor: pointer; }
+.all { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--muted); cursor: pointer; margin-right: 4px; }
+.all .check { margin-left: 0; }
+.bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--accent-soft); font-size: 13px; }
+.bulk strong { font-variant-numeric: tabular-nums; margin-right: auto; }
+.bulk .btn { height: 28px; font-size: 12px; }
+.about { max-width: 72ch; }
+.about ul { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.about li { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.about li b { font-weight: 700; color: var(--accent); font-size: 13px; }
+@media (max-width: 520px) { .about li { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 .item {
   width: 100%; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 6px;
   padding: 9px 10px; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px;
@@ -206,6 +221,10 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
       <input id="q" type="search" placeholder="名前・URL・説明で検索" autocomplete="off">
       <kbd>/</kbd>
     </label>
+    <button class="btn ghost" id="aboutBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7.5v.5"></path></svg>
+      このアプリについて
+    </button>
     <button class="btn" id="install" type="button" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"></path></svg>
       アプリとしてインストール
@@ -220,6 +239,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
 <main class="wrap">
   <section class="pane list-pane" aria-label="ツール一覧">
     <div class="filters" id="filters"></div>
+    <div class="bulk" id="bulk" hidden></div>
     <ul class="list" id="list">
       <li class="state"><strong>ツール一覧を読み込んでいます</strong>Vercel のアプリやローカルツールがここに並びます。</li>
     </ul>
@@ -245,6 +265,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
     tools: [], loaded: false, slow: false, error: null,
     q: "", cat: "all", sort: "updated",
     selectedId: null, mode: "view", canEdit: null, confirmDelete: false,
+    checked: new Set(), confirmBulk: false,
   };
   let db = null, desktop = null, inApp = false, trayOn = false;
 
@@ -275,15 +296,45 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
   }
   const selected = () => state.tools.find((t) => t.id === state.selectedId) || null;
 
+  const ABOUT = [
+    ["一覧", "登録したツールを左に並べ、★ピン留めしたものを上に表示します。"],
+    ["検索", "名前・URL・説明・メモから探せます（/ キーで検索欄へ移動）。"],
+    ["絞り込み・並べ替え", "Webアプリ／ユーティリティなどのカテゴリで切り替え、更新順か名前順に並べます。"],
+    ["詳細", "URL、GitHub、Vercel プロジェクト名、使い方メモ、更新履歴を1画面で確認できます。"],
+    ["開く", "「開く」ボタンでツールを新しいタブで起動します。ローカルツールはパスをコピーできます。"],
+    ["追加・編集", "ツールの追加・編集・削除と、バージョンごとの更新履歴の追記ができます。"],
+    ["一括削除", "一覧のチェックボックスで複数選び（全選択も可）、まとめて削除できます。"],
+    ["保存", "データは Claude 上に保存され、PC でもスマホでも同じ内容が表示されます。"],
+    ["デスクトップアプリ", "Claude デスクトップアプリで「アプリとしてインストール」を押すと、専用ウィンドウで使えます。"],
+    ["タスクトレイ", "Windows ではトレイのメニューから、ピン留めしたツールを直接開けます。"],
+    ["スマホ", "Claude モバイルアプリで開くと1列表示になり、そのまま閲覧・編集できます。"],
+    ["権限", "編集できるのは持ち主と編集者だけで、共有された閲覧者は見るだけです。"],
+  ];
+  function aboutHtml() {
+    return `<div class="sheet about">
+      <button class="btn ghost back" type="button" data-act="back">← 一覧に戻る</button>
+      <h2 style="font-size:20px;margin:0 0 6px">Tool Manager について</h2>
+      <p class="lead" style="margin-top:4px">Vercel に公開している Web アプリと、PC で使うローカルツールを、ひとつの台帳にまとめて管理するアプリです。</p>
+      <ul>${ABOUT.map(([k, v]) => `<li><b>${esc(k)}</b><span>${esc(v)}</span></li>`).join("")}</ul>
+      ${state.tools.length ? '<p class="muted" style="margin-top:18px">左の一覧からツールを選ぶと、ここに詳細が表示されます。</p>' : ""}
+    </div>`;
+  }
+
   // ---------- render ----------
   function renderFilters() {
     const cats = {};
     state.tools.forEach((t) => { const c = t.category || ""; cats[c] = (cats[c] || 0) + 1; });
     const order = Object.keys(cats).sort((a, b) => cats[b] - cats[a]);
-    let h = `<button class="chip" type="button" data-cat="all" aria-pressed="${state.cat === "all"}">すべて ${state.tools.length}</button>`;
+    let h = canWrite() && state.tools.length ? `<label class="all" title="表示中のツールをすべて選択"><input type="checkbox" class="check" id="checkAll" aria-label="表示中のツールをすべて選択">全選択</label>` : "";
+    h += `<button class="chip" type="button" data-cat="all" aria-pressed="${state.cat === "all"}">すべて ${state.tools.length}</button>`;
     order.forEach((c) => { h += `<button class="chip" type="button" data-cat="${esc(c)}" aria-pressed="${state.cat === c}">${esc(catLabel(c))} ${cats[c]}</button>`; });
     h += `<select id="sort" aria-label="並び順"><option value="updated"${state.sort === "updated" ? " selected" : ""}>更新が新しい順</option><option value="name"${state.sort === "name" ? " selected" : ""}>名前順</option></select>`;
     $("#filters").innerHTML = h;
+    const ca = $("#checkAll");
+    if (ca) {
+      const vis = filtered(); const n = vis.filter((t) => state.checked.has(t.id)).length;
+      ca.checked = vis.length > 0 && n === vis.length; ca.indeterminate = n > 0 && n < vis.length;
+    }
   }
 
   function renderList() {
@@ -304,11 +355,20 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
     const arr = filtered();
     if (!arr.length) { list.innerHTML = `<li class="state"><strong>一致するツールがありません</strong>検索語かカテゴリを変えてみてください。</li>`; return; }
     list.innerHTML = arr.map((t) => `
-      <li><button class="item" type="button" data-id="${esc(t.id)}" aria-current="${t.id === state.selectedId}">
+      <li class="row">${canWrite() ? `<input type="checkbox" class="check" data-check="${esc(t.id)}" aria-label="${esc((t.name || t.id) + " を選択")}"${state.checked.has(t.id) ? " checked" : ""}>` : ""}<button class="item" type="button" data-id="${esc(t.id)}" aria-current="${t.id === state.selectedId}">
         <span class="nm">${esc(t.name || t.id)}</span>
         <span class="host">${esc(hostOf(t.url) || "URL未登録")}</span>
         <span class="side">${t.pinned ? '<span class="pin" title="ピン留め">★</span>' : ""}<span class="tag ${catClass(t.category)}">${esc(catLabel(t.category))}</span></span>
       </button></li>`).join("");
+  }
+
+  function renderBulk() {
+    const b = $("#bulk"); const n = state.checked.size;
+    if (!n || !canWrite()) { b.hidden = true; state.confirmBulk = false; return; }
+    b.hidden = false;
+    b.innerHTML = `<strong>${n} 件を選択中</strong>
+      <button class="btn" type="button" data-bulk="clear">選択を解除</button>
+      <button class="btn danger${state.confirmBulk ? " armed" : ""}" type="button" data-bulk="delete">${state.confirmBulk ? `もう一度押すと ${n} 件を削除` : `${n} 件を削除`}</button>`;
   }
 
   function renderFoot() {
@@ -324,10 +384,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
     const d = $("#detail");
     if (state.mode === "edit" || state.mode === "new") return; // form is live; don't clobber input
     const t = selected();
-    if (!t) {
-      d.innerHTML = `<div class="state"><strong>ツールを選ぶと詳細が表示されます</strong>URL・GitHub・使い方メモ・更新履歴をまとめて確認できます。</div>`;
-      return;
-    }
+    if (state.mode === "about" || !t) { d.innerHTML = aboutHtml(); return; }
     const w = canWrite();
     const hist = Array.isArray(t.history) ? [...t.history].sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
     const latest = t.version || (hist[0] && hist[0].version) || "";
@@ -406,7 +463,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
   }
 
   function render() {
-    renderFilters(); renderList(); renderDetail(); renderFoot();
+    renderFilters(); renderList(); renderBulk(); renderDetail(); renderFoot();
     $("#add").hidden = !canWrite();
   }
 
@@ -439,6 +496,36 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
     renderList();
   });
   $("#list").addEventListener("click", (e) => { const b = e.target.closest(".item"); if (b) select(b.dataset.id); });
+  $("#list").addEventListener("change", (e) => {
+    const id = e.target.dataset && e.target.dataset.check; if (!id) return;
+    if (e.target.checked) state.checked.add(id); else state.checked.delete(id);
+    state.confirmBulk = false; renderFilters(); renderBulk();
+  });
+  $("#filters").addEventListener("change", (e) => {
+    if (e.target.id !== "checkAll") return;
+    const vis = filtered();
+    vis.forEach((t) => (e.target.checked ? state.checked.add(t.id) : state.checked.delete(t.id)));
+    state.confirmBulk = false; renderList(); renderBulk(); renderFilters();
+  });
+  let bulkTimer;
+  $("#bulk").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-bulk]"); if (!b) return;
+    if (b.dataset.bulk === "clear") { state.checked.clear(); render(); return; }
+    if (!state.confirmBulk) {
+      state.confirmBulk = true; renderBulk();
+      clearTimeout(bulkTimer); bulkTimer = setTimeout(() => { if (state.confirmBulk) { state.confirmBulk = false; renderBulk(); } }, 4000);
+      return;
+    }
+    state.confirmBulk = false;
+    const ids = [...state.checked]; b.disabled = true;
+    const results = await Promise.allSettled(ids.map((id) => db.doc("tools/" + id).delete()));
+    const failed = ids.filter((_, i) => results[i].status === "rejected");
+    state.checked = new Set(failed);
+    if (ids.includes(state.selectedId) && !failed.includes(state.selectedId)) { state.selectedId = null; document.body.dataset.view = "list"; }
+    toast(failed.length ? `${ids.length - failed.length} 件を削除しました（${failed.length} 件は削除できませんでした）` : `${ids.length} 件を削除しました`);
+    render();
+  });
+  $("#aboutBtn").addEventListener("click", () => { state.mode = "about"; state.confirmDelete = false; document.body.dataset.view = "detail"; renderDetail(); window.scrollTo({ top: 0 }); });
   $("#q").addEventListener("input", (e) => { state.q = e.target.value; renderList(); });
   document.addEventListener("keydown", (e) => {
     if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $("#q").focus(); }
@@ -457,7 +544,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
     const b = e.target.closest("[data-act]"); if (!b) return;
     const t = selected();
     switch (b.dataset.act) {
-      case "back": document.body.dataset.view = "list"; state.confirmDelete = false; break;
+      case "back": document.body.dataset.view = "list"; state.confirmDelete = false; if (state.mode === "about") state.mode = "view"; break;
       case "edit": state.mode = "edit"; renderForm(t); return;
       case "cancel": state.mode = "view"; if (!t) document.body.dataset.view = "list"; renderDetail(); return;
       case "pin": if (t) await write(() => db.doc("tools/" + t.id).update({ pinned: !t.pinned }), t.pinned ? "ピン留めを外しました" : "ピン留めしました"); return;
@@ -568,6 +655,7 @@ form.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap
     const timer = setTimeout(() => { if (!state.loaded) { state.slow = true; renderList(); } }, 10000);
     db.collection("tools").onSnapshot((snap) => {
       state.tools = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (!snap.metadata.fromCache) { const ids = new Set(state.tools.map((t) => t.id)); state.checked.forEach((id) => { if (!ids.has(id)) state.checked.delete(id); }); }
       if (!snap.metadata.fromCache) { state.loaded = true; state.slow = false; clearTimeout(timer); }
       else if (snap.docs.length) state.loaded = true;
       if (state.selectedId && !selected() && !snap.metadata.fromCache) state.selectedId = null;
